@@ -4,7 +4,7 @@
 import { run, prefs } from '../src/orchestrator.mjs';
 import { detectMission } from '../src/missions/index.mjs';
 import { aiToneScan, blindScore, verdict } from '../src/skills/quality.mjs';
-import { captureIntent } from '../src/skills/trust.mjs';
+import { captureIntent, trustScore, unsupportedClaims } from '../src/skills/trust.mjs';
 import { redTeamScan, redTeamQuestions } from '../src/skills/redteam.mjs';
 import { groundClaims } from '../src/skills/grounding.mjs';
 import { auditArtifact } from '../src/deliberate.mjs';
@@ -83,6 +83,17 @@ ok(audit.status === 'NEEDS DELIBERATION' && audit.coherence.localOptima.length >
 ok(audit.trust.level === 'LOW' && audit.substance.verdict === 'CEREMONY', 'audit: LOW trust + CEREMONY substance on over-defensive code');
 ok(captureIntent('x', {}).stated === false && !!captureIntent('x', {}).risk, 'intent capture flags unstated intent as the #1 risk');
 ok(captureIntent('x', { intent: 'goal' }).stated === true, 'intent capture records a stated goal');
+
+const HYPED = 'Launch a landing page: our revolutionary, world-class, guaranteed best platform is fully seamless, robust and trusted by everyone';
+for (const m of ['optimize', 'marketing']) {
+  const h = await run(HYPED, { mission: m, intent: 'sell', outDir: join(tmp, 'hype-' + m), memoryPath: join(tmp, 'hype-mem.md'), approve: 'Ed', signoff: 'Ed', quiet: true });
+  ok(h.trust.level === 'LOW' && h.shippable === false, `hype brief → LOW trust, not shippable (${m}: ${h.trust.score}/100)`);
+}
+const strong = { provenance: 'derived', testsScaffolded: 5, text: '1 2 3 4 5 6 7 8 9' };
+ok(trustScore({ ...strong, claimText: HYPED }).level === 'LOW', 'numbers in our own output do not back claims in the brief');
+ok(trustScore({ ...strong, claimText: 'Build a KYC onboarding step for a retail broker' }).level === 'HIGH', 'a plain brief still reaches HIGH');
+ok(unsupportedClaims('Follow best practice and MiFID II best execution. No guaranteed returns.').length === 0, 'terms of art and negated promises are not hype');
+ok(unsupportedClaims('Robust: 412 of 412 payment retries passed.').length === 0 && unsupportedClaims('100% guaranteed.').length === 1, 'a number in the sentence counts as evidence; "100%" does not');
 
 console.log('\nlearning memory');
 prefs.record(mem, [{ kind: 'prefer', text: 'mission: marketing' }, { kind: 'like', text: 'dense tables' }]);
