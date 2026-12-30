@@ -166,6 +166,7 @@ export async function run(requirement, opts = {}) {
     provenance: (engine.wired || (r.sources && r.sources.length)) ? 'derived' : 'inferred',
     verified: (mission.build === 'eds-mcp' && engine.wired) || (cf.count > 0),
     testsScaffolded: cf.count || 0, reviewIssues: rv.issues || 0,
+    claimText: requirementText,
   };
   const ta = trustAssessment({ text: sig.text, decisions: ana.subRequirements, intent, sig });
   const cp2 = makeCheckpoint('trust', 'Trust & global coherence', 'after-review', { questions: ta.questions, assessment: ta.md, resolution: resolutions.trust });

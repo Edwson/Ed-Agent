@@ -24,6 +24,7 @@ export function trustAssessment({ text, decisions, intent, sig }) {
   const substance = substanceScan(text || '');
   const questions = [];
   if (trust.level === 'LOW') questions.push(`Trust is LOW (${trust.score}/100). Accept it, or fix first: ${trust.raise.slice(0, 3).join(' · ')}?`);
+  else if (trust.claims.length >= 2) questions.push(`The text claims ${trust.claims.map((c) => `"${c}"`).join(', ')} with no number or source. What backs each one, or should it go?`);
   for (const lo of coherence.localOptima) questions.push(`Local optimum — "${lo.decision}": ${lo.risk}. Intended?`);
   if (substance.verdict === 'CEREMONY') questions.push(`Reads as ceremony over substance (${substance.substanceScore}/100): ${substance.flags.slice(0, 2).join('; ') || 'low information density'}. Is there real payload, or is it defensive filler?`);
 
