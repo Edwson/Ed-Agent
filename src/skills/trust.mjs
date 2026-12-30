@@ -29,9 +29,25 @@ export function captureIntent(requirement, opts = {}) {
 const HIGH_BLAST = /\b(deploy|production|\bprod\b|migrat|schema|database|\bauth\b|password|secret|token|payment|money|fund|transfer|delete|drop|irreversible|live|customer data|pii)\b/i;
 const CONFIDENCE = /\b(always|never|guaranteed|guarantee|fully|complete(?:ly)?|100%|handles all|every case|ensures?|bullet[- ]?proof|robust|comprehensive|enterprise[- ]grade|production[- ]ready|scalable|seamless)\b/gi;
 
+// Superlatives and promises a reader cannot check. "best practice / best execution / best interest" are terms of art, not hype.
+const HYPE = /\b(world[- ]class|best[- ]in[- ]class|revolutionary|game[- ]chang(?:er|ing)|cutting[- ]edge|state[- ]of[- ]the[- ]art|unrivall?ed|unmatched|unbeatable|guaranteed?|risk[- ]free|fully|seamless(?:ly)?|robust|bullet[- ]?proof|trusted by (?:everyone|all|millions|thousands)|best(?![- ](?:practice|execution|interest|effort|before)))\b/gi;
+const NEGATED = /\b(no|not|never|without|avoid|don't|do not|must not|remove|ban)\s+(?:\w+\s+){0,2}$/i;
+const EVIDENCE = /\d|https?:\/\/|\b(according to|source:|measured|audited by)\b/i;
+
+/** Claims in a text that carry no number or source in the same sentence. Returns the distinct terms. */
+export function unsupportedClaims(text) {
+  const out = [];
+  for (const s of String(text || '').split(/[.!?\n]+(?:\s|$)/)) {
+    if (EVIDENCE.test(s.replace(/\b100\s?%/g, ''))) continue; // "100%" is a promise, not evidence
+    for (const m of s.matchAll(HYPE)) if (!NEGATED.test(s.slice(0, m.index))) out.push(m[0].toLowerCase());
+  }
+  return uniq(out);
+}
+
 /**
  * Assess trustworthiness from whatever signals exist. Unknowns become questions.
- * sig: { text, provenance:'derived'|'inferred'|null, verified:bool|null, filesWritten, testsScaffolded, reviewIssues, numbers }
+ * sig: { text, provenance:'derived'|'inferred'|null, verified:bool|null, filesWritten, testsScaffolded, reviewIssues, numbers, claimText }
+ * claimText: what the human asked for. Numbers in our own output must not count as evidence for claims in the brief.
  */
 export function trustScore(sig = {}) {
   const text = String(sig.text || '');
@@ -67,11 +83,20 @@ export function trustScore(sig = {}) {
   // open review issues
   if (sig.reviewIssues > 0) { score -= Math.min(18, sig.reviewIssues * 4); factors.push({ name: 'Open issues', state: 'risk', note: `${sig.reviewIssues} unresolved review issue(s)` }); }
 
+  // unsupported claims — judged on the brief itself, and capped: no other signal can buy back HIGH
+  const claims = unsupportedClaims(sig.claimText != null ? sig.claimText : text);
+  if (claims.length) {
+    score -= Math.min(40, claims.length * 8);
+    if (claims.length >= 4) score = Math.min(score, 49);
+    else if (claims.length >= 2) score = Math.min(score, 75);
+    factors.push({ name: 'Unsupported claims', state: claims.length >= 2 ? 'risk' : 'watch', note: `${claims.map((c) => `"${c}"`).join(', ')} — no number or source behind ${claims.length > 1 ? 'them' : 'it'}` });
+  } else factors.push({ name: 'Unsupported claims', state: 'ok', note: 'no unsupported superlative or promise found' });
+
   score = clamp(score);
   const level = score >= 76 ? 'HIGH' : score >= 50 ? 'MEDIUM' : 'LOW';
   const raise = factors.filter((f) => f.state === 'risk' || f.state === 'unknown' || f.state === 'watch')
     .map((f) => `${f.name}: ${f.note}`);
-  return { level, score, factors, raise };
+  return { level, score, factors, raise, claims };
 }
 
 // ── 3. GLOBAL COHERENCE — does the local optimum still serve the global goal? ──
